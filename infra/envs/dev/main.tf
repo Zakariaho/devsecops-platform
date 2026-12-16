@@ -40,3 +40,37 @@ module "database" {
 output "database_url_secret_arn" {
   value = module.database.database_url_secret_arn
 }
+
+module "ecs" {
+  source = "../../modules/ecs"
+
+  name   = var.name
+  env    = var.env
+  region = var.region
+
+  vpc_id             = module.network.vpc_id
+  public_subnet_ids  = module.network.public_subnet_ids
+  private_subnet_ids = module.network.private_subnet_ids
+  alb_sg_id          = module.network.alb_sg_id
+  app_sg_id          = module.network.app_sg_id
+
+  ecr_repository_url      = module.ecr.repository_url
+  database_url_secret_arn = module.database.database_url_secret_arn
+
+  image_tag     = var.image_tag
+  desired_count = 0 # no image in ECR yet, so Step 6 of the guide flips this to 1
+
+  alb_deletion_protection = false # true in prod
+}
+
+output "alb_dns_name" {
+  value = module.ecs.alb_dns_name
+}
+
+output "cluster_name" {
+  value = module.ecs.cluster_name
+}
+
+output "service_name" {
+  value = module.ecs.service_name
+}
