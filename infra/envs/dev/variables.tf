@@ -12,3 +12,9 @@ variable "env" {
   type    = string
   default = "dev"
 }
+
+variable "image_tag" {
+  description = "Image tag to deploy. Phase 5 CI overrides this with the git SHA."
+  type        = string
+  default     = "bootstrap"
+}
