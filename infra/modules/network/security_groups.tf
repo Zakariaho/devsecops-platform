@@ -51,6 +51,9 @@ resource "aws_vpc_security_group_ingress_rule" "app_from_alb" {
   ip_protocol                  = "tcp"
 }
 
+# Accepted: tasks must reach ECR, CloudWatch and Secrets Manager via the NAT.
+# Limited to TCP 443. Future improvement: VPC endpoints instead of internet egress.
+#trivy:ignore:AWS-0104
 resource "aws_vpc_security_group_egress_rule" "app_https_out" {
   security_group_id = aws_security_group.app.id
   description       = "HTTPS out via NAT (ECR, CloudWatch, Secrets Manager)"
