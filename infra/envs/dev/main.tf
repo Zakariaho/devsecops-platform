@@ -58,7 +58,7 @@ module "ecs" {
   database_url_secret_arn = module.database.database_url_secret_arn
 
   image_tag     = var.image_tag
-  desired_count = 0 # no image in ECR yet, so Step 6 of the guide flips this to 1
+  desired_count = 1 # no image in ECR yet, so Step 6 of the guide flips this to 1
 
   alb_deletion_protection = false # true in prod
 }
