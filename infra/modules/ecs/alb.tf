@@ -1,3 +1,5 @@
+# Accepted: the ALB is the intentional public entry point for the API.
+#trivy:ignore:AWS-0053
 resource "aws_lb" "this" {
   name                       = "${local.prefix}-alb"
   load_balancer_type         = "application"
@@ -26,6 +28,8 @@ resource "aws_lb_target_group" "app" {
   }
 }
 
+# Accepted known gap: HTTP only, no domain/ACM certificate yet. See threat model.
+#trivy:ignore:AWS-0054
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80
