@@ -5,3 +5,6 @@ output "state_bucket_name" {
 output "state_bucket_arn" {
   value = aws_s3_bucket.tfstate.arn
 }
+
+output "gha_plan_role_arn" { value = aws_iam_role.gha_plan.arn }
+output "gha_deploy_role_arn" { value = aws_iam_role.gha_deploy.arn }
