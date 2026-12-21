@@ -9,3 +9,8 @@ variable "project" {
   type        = string
   default     = "notes-api"
 }
+
+variable "github_repository" {
+  description = "GitHub repo allowed to assume the CI roles, as owner/repo"
+  type        = string
+}
