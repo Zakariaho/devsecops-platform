@@ -11,7 +11,7 @@ permissions: {}
 
 # Cancel superseded runs on PRs, never on main.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every third-party action is pinned to a full commit SHA (the trailing comment
@@ -227,6 +227,274 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: "1"
 
+    deploy-dev:
+    needs: [test, secrets, sast, dependencies, container, iac]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: dev
+    concurrency: deploy-dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "^1.10.0"
+          terraform_wrapper: false
+
+      - name: Log in to ECR
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login -u AWS --password-stdin "$REGISTRY"
+          echo "IMAGE=$REGISTRY/notes-api-dev:$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      # Tags are immutable, so a re-run must not push the same SHA twice
+      - name: Check for existing image
+        id: ecr
+        run: |
+          if aws ecr describe-images --repository-name notes-api-dev \
+               --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        if: steps.ecr.outputs.exists != 'true'
+        run: docker build -f docker/Dockerfile -t "$IMAGE" .
+      - name: Scan the exact image being pushed
+        if: steps.ecr.outputs.exists != 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+      - name: Push
+        if: steps.ecr.outputs.exists != 'true'
+        run: docker push "$IMAGE"
+
+      - name: Terraform apply
+        run: |
+          terraform -chdir=infra/envs/dev init -input=false
+          terraform -chdir=infra/envs/dev apply -input=false -auto-approve \
+            -var="image_tag=$GITHUB_SHA"
+      - name: Verify
+        run: bash ci/verify-deploy.sh dev
+
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: prod   # pauses here for your approval
+    concurrency: deploy-prod
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "^1.10.0"
+          terraform_wrapper: false
+
+      - name: Promote image from dev to prod
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login -u AWS --password-stdin "$REGISTRY"
+          if ! aws ecr describe-images --repository-name notes-api-prod \
+                 --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            docker pull "$REGISTRY/notes-api-dev:$GITHUB_SHA"
+            docker tag "$REGISTRY/notes-api-dev:$GITHUB_SHA" "$REGISTRY/notes-api-prod:$GITHUB_SHA"
+            docker push "$REGISTRY/notes-api-prod:$GITHUB_SHA"
+          fi
+
+      - name: Terraform apply
+        run: |
+          terraform -chdir=infra/envs/prod init -input=false
+          terraform -chdir=infra/envs/prod apply -input=false -auto-approve \
+            -var="image_tag=$GITHUB_SHA"
+      - name: Verify
+        run: bash ci/verify-deploy.sh prod
+  
+    deploy-dev:
+    needs: [test, secrets, sast, dependencies, container, iac]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: dev
+    concurrency: deploy-dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "^1.10.0"
+          terraform_wrapper: false
+
+      - name: Log in to ECR
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login -u AWS --password-stdin "$REGISTRY"
+          echo "IMAGE=$REGISTRY/notes-api-dev:$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      # Tags are immutable, so a re-run must not push the same SHA twice
+      - name: Check for existing image
+        id: ecr
+        run: |
+          if aws ecr describe-images --repository-name notes-api-dev \
+               --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        if: steps.ecr.outputs.exists != 'true'
+        run: docker build -f docker/Dockerfile -t "$IMAGE" .
+      - name: Scan the exact image being pushed
+        if: steps.ecr.outputs.exists != 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+      - name: Push
+        if: steps.ecr.outputs.exists != 'true'
+        run: docker push "$IMAGE"
+
+      - name: Terraform apply
+        run: |
+          terraform -chdir=infra/envs/dev init -input=false
+          terraform -chdir=infra/envs/dev apply -input=false -auto-approve \
+            -var="image_tag=$GITHUB_SHA"
+      - name: Verify
+        run: bash ci/verify-deploy.sh dev
+
+  deploy-dev:
+    needs: [test, secrets, sast, dependencies, container, iac]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: dev
+    concurrency: deploy-dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "^1.10.0"
+          terraform_wrapper: false
+
+      - name: Log in to ECR
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login -u AWS --password-stdin "$REGISTRY"
+          echo "IMAGE=$REGISTRY/notes-api-dev:$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      # Tags are immutable, so a re-run must not push the same SHA twice
+      - name: Check for existing image
+        id: ecr
+        run: |
+          if aws ecr describe-images --repository-name notes-api-dev \
+               --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        if: steps.ecr.outputs.exists != 'true'
+        run: docker build -f docker/Dockerfile -t "$IMAGE" .
+      - name: Scan the exact image being pushed
+        if: steps.ecr.outputs.exists != 'true'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+      - name: Push
+        if: steps.ecr.outputs.exists != 'true'
+        run: docker push "$IMAGE"
+
+      - name: Terraform apply
+        run: |
+          terraform -chdir=infra/envs/dev init -input=false
+          terraform -chdir=infra/envs/dev apply -input=false -auto-approve \
+            -var="image_tag=$GITHUB_SHA"
+      - name: Verify
+        run: bash ci/verify-deploy.sh dev
+
+  deploy-prod:
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: prod   # pauses here for your approval
+    concurrency: deploy-prod
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "^1.10.0"
+          terraform_wrapper: false
+
+      - name: Promote image from dev to prod
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login -u AWS --password-stdin "$REGISTRY"
+          if ! aws ecr describe-images --repository-name notes-api-prod \
+                 --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            docker pull "$REGISTRY/notes-api-dev:$GITHUB_SHA"
+            docker tag "$REGISTRY/notes-api-dev:$GITHUB_SHA" "$REGISTRY/notes-api-prod:$GITHUB_SHA"
+            docker push "$REGISTRY/notes-api-prod:$GITHUB_SHA"
+          fi
+
+      - name: Terraform apply
+        run: |
+          terraform -chdir=infra/envs/prod init -input=false
+          terraform -chdir=infra/envs/prod apply -input=false -auto-approve \
+            -var="image_tag=$GITHUB_SHA"
+      - name: Verify
+        run: bash ci/verify-deploy.sh prod
 # Private repo without GitHub Code Security? Code Scanning uploads will fail.
 # Delete the three "Upload SARIF" steps; the gate steps still work and print
 # findings in the job log.
