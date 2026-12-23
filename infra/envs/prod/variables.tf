@@ -10,7 +10,7 @@ variable "name" {
 
 variable "env" {
   type    = string
-  default = "prod"   # was "dev"
+  default = "prod" # was "dev"
 }
 
 variable "image_tag" {
