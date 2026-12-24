@@ -74,3 +74,16 @@ output "cluster_name" {
 output "service_name" {
   value = module.ecs.service_name
 }
+
+module "monitoring" {
+  source = "../../modules/monitoring"
+
+  name        = var.name
+  env         = var.env
+  region      = var.region
+  alert_email = var.alert_email
+
+  alb_arn_suffix          = module.ecs.alb_arn_suffix
+  target_group_arn_suffix = module.ecs.target_group_arn_suffix
+  log_group_name          = module.ecs.log_group_name
+}

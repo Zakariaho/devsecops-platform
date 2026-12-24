@@ -35,7 +35,7 @@ module "database" {
   deletion_protection         = var.protect
   skip_final_snapshot         = false
   secret_recovery_window_days = 7
-  backup_retention_days       = 7 # drop to 1 if a free-plan AWS account rejects 7
+  backup_retention_days       = 1 # 7 doesn't work since free plan
 }
 
 output "database_url_secret_arn" {
@@ -74,4 +74,17 @@ output "cluster_name" {
 
 output "service_name" {
   value = module.ecs.service_name
+}
+
+module "monitoring" {
+  source = "../../modules/monitoring"
+
+  name        = var.name
+  env         = var.env
+  region      = var.region
+  alert_email = var.alert_email
+
+  alb_arn_suffix          = module.ecs.alb_arn_suffix
+  target_group_arn_suffix = module.ecs.target_group_arn_suffix
+  log_group_name          = module.ecs.log_group_name
 }

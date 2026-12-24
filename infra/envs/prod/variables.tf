@@ -25,3 +25,8 @@ variable "protect" {
   default     = true
 }
 
+variable "alert_email" {
+  description = "Where alarms are sent. Set with TF_VAR_alert_email."
+  type        = string
+  sensitive   = true
+}

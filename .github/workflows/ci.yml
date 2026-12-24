@@ -282,6 +282,8 @@ jobs:
         run: docker push "$IMAGE"
 
       - name: Terraform apply
+        env:
+          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
         run: |
           terraform -chdir=infra/envs/dev init -input=false
           terraform -chdir=infra/envs/dev apply -input=false -auto-approve \
@@ -324,6 +326,8 @@ jobs:
           fi
 
       - name: Terraform apply
+        env:
+          TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
         run: |
           terraform -chdir=infra/envs/prod init -input=false
           terraform -chdir=infra/envs/prod apply -input=false -auto-approve \

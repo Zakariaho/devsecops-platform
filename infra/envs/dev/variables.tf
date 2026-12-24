@@ -18,3 +18,9 @@ variable "image_tag" {
   type        = string
   default     = "bootstrap"
 }
+
+variable "alert_email" {
+  description = "Where alarms are sent. Set with TF_VAR_alert_email."
+  type        = string
+  sensitive   = true
+}
