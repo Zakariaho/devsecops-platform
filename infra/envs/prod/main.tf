@@ -35,7 +35,7 @@ module "database" {
   deletion_protection         = var.protect
   skip_final_snapshot         = false
   secret_recovery_window_days = 7
-  backup_retention_days       = 1  # 7 doesn't work since free plan
+  backup_retention_days       = 1 # 7 doesn't work since free plan
 }
 
 output "database_url_secret_arn" {
