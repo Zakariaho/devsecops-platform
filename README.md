@@ -72,7 +72,8 @@ Reports from Semgrep and Trivy are uploaded as SARIF to GitHub Code Scanning.
 - **Hardened container.** Multi-stage build, non-root user, read-only root filesystem.
 - **Network isolation.** The tasks have no public IP. The database has no internet route and accepts connections only from the app's security group.
 - **Secrets.** The database URL lives in Secrets Manager. The execution role can read that one secret, and the app's task role has no permissions at all.
-- **Safe deploys.** ECS deployment circuit breaker with rollback, plus a check that the running image is the commit just deployed.
+- **Safe deploys.** ECS deployment circuit breaker with rollback, plus a check that the running image is the commit just deployed. [Tested with a broken release](#a-bad-release-is-rolled-back).
+- **Limited IAM for the pipeline.** The deploy role cannot change the GitHub roles, and roles it creates are capped by a permissions boundary.
 
 Known gaps are listed in the [threat model](docs/threat-model.md#open-risks-in-priority-order).
 
@@ -125,11 +126,28 @@ I tested this with a temporary workflow that runs `aws sts get-caller-identity`.
 
 | Test | Result |
 | --- | --- |
+| Pull request assumes the plan role (role since removed) | ✅ [screenshot](docs/img/oidc-plan-role.png) |
 | `main` assumes the deploy role | ✅ [screenshot](docs/img/oidc-deploy-role.png) |
 | A feature branch asks for the deploy role | ❌ Refused, [screenshot](docs/img/oidc-branch-denied.png) |
 | A pull request asks for the deploy role | ❌ Refused, [screenshot](docs/img/oidc-pr-denied.png) |
 
 ![Feature branch refused](docs/img/oidc-branch-denied.png)
+
+### A bad release is rolled back
+
+On 30 December 2026 I merged a change that passes all six gates but crashes on startup in AWS.
+
+Before the test, `dev` was healthy on task definition `notes-api-dev:7`:
+
+![Healthy baseline](docs/img/rollback-baseline.png)
+
+`deploy-dev` failed at Verify, and `deploy-prod` was skipped:
+
+![Verify fails and prod is skipped](docs/img/rollback-verify-failed.png)
+
+The log shows `Rollback detected`, and the service is back on `notes-api-dev:7`:
+
+![Rollback detected](docs/img/rollback-detected.png)
 
 ### Deployed, and data survives a redeploy
 

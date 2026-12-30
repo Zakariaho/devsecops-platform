@@ -55,7 +55,7 @@ terraform -chdir=infra/envs/prod apply -var="image_tag=<good-commit-sha>"
 
 - Always pass `image_tag`. Without it, Terraform uses `bootstrap`, which is not a real image.
 - Still revert in git, or the next pipeline run redeploys the bad code.
-- Do not count on selecting an old task definition in the console. Terraform deregisters old revisions.
+- Task definitions are kept (`skip_destroy`), but those replaced before 30 December 2026 may be inactive. Prefer the two methods above, which keep Terraform and git in step.
 - There are no database migrations. A release that changed the schema needs a manual plan.
 
 ## An alarm fired
