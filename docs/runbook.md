@@ -77,7 +77,7 @@ aws cloudwatch set-alarm-state --region eu-north-1 \
 ## Suspected compromise
 
 1. Disable the `ci` workflow in GitHub Actions.
-2. Remove the trust policy from `notes-api-gha-deploy` and `notes-api-gha-plan`, and revoke active sessions in IAM.
+2. Remove the trust policy from `notes-api-gha-deploy`, and revoke active sessions in IAM.
 3. Check CloudTrail for what those roles did, including new IAM users, roles or policies.
 4. Rotate the database password and redeploy.
 
