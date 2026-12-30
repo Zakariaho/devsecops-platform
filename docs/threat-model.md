@@ -41,7 +41,6 @@ Scope: the path from a commit to a running container, and the running service. C
 | # | Risk | Why it matters | Fix |
 | --- | --- | --- | --- |
 | 1 | The deploy role is still very broad (reduced, not closed) | It can no longer change the GitHub roles, and roles it creates are capped by a permissions boundary. It still has `PowerUserAccess`, so it can read or destroy most resources, including the database secret, and could misuse existing higher-privilege roles or compute | Replace `PowerUserAccess` with a scoped policy, and use a separate deploy role per environment |
-| 2 | Rollback may not work as expected | Terraform deregisters the old task definition when it creates a new one, and ECS cannot update a service to an inactive revision. Automatic rollback has not been tested here | Set `skip_destroy = true` on the task definition, then deploy a broken image on purpose to prove rollback |
 
 ## Closed risks
 
@@ -51,10 +50,10 @@ Scope: the path from a commit to a running container, and the running service. C
 | A feature branch could reach the deploy role through the `dev` environment | `dev` and `prod` only deploy from `main` |
 | A pull request could read Terraform state | The unused plan role was deleted |
 | A title or body over the column limit returned a 500 | The request model enforces the database limits and rejects NUL characters |
+| Rollback might not work | `skip_destroy` keeps old task definitions. Tested on 30 December 2026: a broken release was [rolled back in `dev`](../README.md#a-bad-release-is-rolled-back) |
 
 ## Accepted risks
 
 The API has no authentication or rate limit and uses HTTP. Accepted for a demo that holds no real data. It runs only while being demonstrated and is destroyed afterwards.
-HTTP.
 
 The four IaC exceptions (HTTP listener, public load balancer, outbound 443, SSE-S3 on the state bucket) are explained in the [README](../README.md#triaging-the-first-iac-scan). A single NAT gateway per environment is accepted for cost: losing its Availability Zone cuts outbound access for both zones.
