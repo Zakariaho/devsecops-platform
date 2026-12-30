@@ -1,6 +1,6 @@
 import os
 from fastapi import FastAPI, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
 
@@ -25,8 +25,9 @@ Base.metadata.create_all(engine)
 
 
 class NoteIn(BaseModel):
-    title: str
-    body: str = ""
+    # Limits match the database columns. PostgreSQL also rejects NUL characters.
+    title: str = Field(max_length=200, pattern=r"^[^\x00]*$")
+    body: str = Field(default="", max_length=5000, pattern=r"^[^\x00]*$")
 
 
 class NoteOut(NoteIn):

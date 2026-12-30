@@ -64,7 +64,7 @@ Reports from Semgrep and Trivy are uploaded as SARIF to GitHub Code Scanning.
 
 ## Security controls
 
-- **No long-lived AWS keys.** GitHub Actions gets short-lived credentials through OIDC. There is a read-only role for pull requests and a separate deploy role for `main` and the `dev` and `prod` environments.
+- **No long-lived AWS keys.** GitHub Actions gets short-lived credentials through OIDC. A single deploy role trusts only `main` and the `dev` and `prod` environments, and pull requests get no AWS access.
 - **Pinned supply chain.** Third-party actions are pinned to full commit SHAs, and Dependabot proposes updates.
 - **Least-privilege workflow tokens.** The workflow starts with `permissions: {}` and each job asks for what it needs.
 - **Scan what you ship.** `deploy-dev` scans the image it is about to push, and `prod` receives that image copied from `dev`, not a rebuild.
@@ -125,7 +125,6 @@ I tested this with a temporary workflow that runs `aws sts get-caller-identity`.
 
 | Test | Result |
 | --- | --- |
-| Pull request assumes the plan role | ✅ [screenshot](docs/img/oidc-plan-role.png) |
 | `main` assumes the deploy role | ✅ [screenshot](docs/img/oidc-deploy-role.png) |
 | A feature branch asks for the deploy role | ❌ Refused, [screenshot](docs/img/oidc-branch-denied.png) |
 | A pull request asks for the deploy role | ❌ Refused, [screenshot](docs/img/oidc-pr-denied.png) |
